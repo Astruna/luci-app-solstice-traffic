@@ -1,0 +1,11 @@
+#!/bin/sh
+# Refresh Solstice Traffic nftables WAN/WireGuard interface bindings when WAN/VPN comes up or updates
+case "$ACTION" in
+  ifup|ifupdate) ;;
+  *) exit 0 ;;
+esac
+case "$INTERFACE" in
+  wan*|wwan*|wg*|wireguard*|lte*|modem*|pppoe*)
+    /etc/init.d/solstice-traffic running && /etc/init.d/solstice-traffic reload >/dev/null 2>&1 &
+    ;;
+esac

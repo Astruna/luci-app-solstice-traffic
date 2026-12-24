@@ -1,0 +1,10 @@
+{
+  "luci-app-solstice-traffic": {
+    "description": "Read-only access to Solstice kernel traffic statistics",
+    "read": {
+      "ubus": {
+        "luci.solstice-traffic": [ "summary" ]
+      }
+    }
+  }
+}

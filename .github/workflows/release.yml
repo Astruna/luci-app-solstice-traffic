@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0-rc1 or v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Resolve release version & tag
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VER="${TAG#v}"
+          IS_PRE="false"
+          case "$TAG" in
+            *-*) IS_PRE="true" ;;
+          esac
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+
+      - name: Run syntax & Playwright UI gate
+        run: |
+          node --check htdocs/luci-static/resources/view/status/solstice_traffic.js
+          for f in root/etc/init.d/solstice-traffic root/usr/libexec/solstice-traffic/*.sh; do
+            [ -f "$f" ] && sh -n "$f"
+          done
+          npm install --no-save playwright-core
+          npx playwright-core install chromium
+          node tests/traffic.cjs
+
+      - name: Build .tar.gz, .ipk, SHA256SUMS and latest.json
+        run: |
+          rm -rf dist
+          python3 tools/package.py --version "${{ steps.meta.outputs.version }}" --ipk --release-meta
+          ls -la dist/
+          cat dist/SHA256SUMS
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Solstice Traffic ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          files: |
+            dist/luci-app-solstice-traffic-*.tar.gz
+            dist/luci-app-solstice-traffic_*.ipk
+            dist/SHA256SUMS
+            dist/latest.json

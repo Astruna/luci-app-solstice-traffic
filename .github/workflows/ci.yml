@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Static syntax checks (JS / Shell / Python)
+        run: |
+          node --check htdocs/luci-static/resources/view/status/solstice_traffic.js
+          for f in root/etc/init.d/solstice-traffic root/usr/libexec/solstice-traffic/*.sh; do
+            [ -f "$f" ] && sh -n "$f"
+          done
+          python3 -m py_compile tools/package.py
+
+      - name: Package .tar.gz & .ipk dry-run
+        run: python3 tools/package.py --ipk --release-meta
+
+      - name: Run Playwright UI regression test
+        run: |
+          npm install --no-save playwright-core
+          npx playwright-core install chromium
+          node tests/traffic.cjs
