@@ -24,7 +24,7 @@ WAN_SEEN=" "
 add_wan_dev() {
   is_valid_if "$1" || return 0
   case "$1" in
-    lo|br-*|wg*|tun*|utun*|tap*|Meta|Mihomo|tailscale*|docker*|veth*) return 0 ;;
+    lo|br-lan*|wg*|tun*|utun*|tap*|Meta|Mihomo|tailscale*|docker*|veth*) return 0 ;;
   esac
   case "$WAN_SEEN" in
     *" $1 "*) return 0 ;;
@@ -59,6 +59,7 @@ if [ -z "$WAN_LIST" ]; then
   is_valid_if "$def_dev" || def_dev="eth1"
   add_wan_dev "$def_dev"
 fi
+[ -n "$WAN_LIST" ] || WAN_LIST="\"eth1\""
 WAN_MATCH="{ $WAN_LIST }"
 
 # Collect all active LAN L3 devices (supports multi-LAN / VLAN / Guest bridges)
@@ -96,17 +97,28 @@ fi
 LAN_MATCH="{ $LAN_LIST }"
 
 # Detect running Mihomo/OpenClash/Nikki process GID dynamically (OpenClash uses 65534;
-# standalone mihomo/nikki may run under another non-root GID).
-PROXY_GID="65534"
+# standalone mihomo/nikki may run under another non-root GID or root GID 0).
+PROXY_GID=""
 for pname in clash mihomo; do
   for pid in $(pidof "$pname" 2>/dev/null || true); do
-    g="$(awk '/^Gid:/{print $2}' "/proc/$pid/status" 2>/dev/null)"
+    g="$(awk '/^Gid:/{print $2}' "/proc/$pid/status" 2>/dev/null || true)"
     if [ -n "$g" ] && [ "$g" -gt 0 ] 2>/dev/null; then
       PROXY_GID="$g"
       break 2
     fi
   done
 done
+
+PROXY_DIRECT_OUT="# no non-root proxy GID detected"
+PROXY_OTHER_OUT="oifname $WAN_MATCH ct mark & 0x30000000 == 0 ct mark set ct mark & 0xcfffffff | 0x30000000"
+PROXY_LAN_OUT4="# no non-root proxy GID detected"
+PROXY_LAN_OUT6="# no non-root proxy GID detected"
+if [ -n "$PROXY_GID" ]; then
+  PROXY_DIRECT_OUT="oifname $WAN_MATCH meta skgid $PROXY_GID ct mark set ct mark & 0xcfffffff | 0x10000000 return"
+  PROXY_OTHER_OUT="oifname $WAN_MATCH meta skgid != $PROXY_GID ct mark & 0x30000000 == 0 ct mark set ct mark & 0xcfffffff | 0x30000000"
+  PROXY_LAN_OUT4="oifname $LAN_MATCH meta skgid $PROXY_GID meta l4proto { tcp, udp } th sport != { 53, 80, 443, 7874, 9090 } meta nfproto ipv4 ip daddr != { 224.0.0.0/4, 255.255.255.255 } update @lan_rx_dev { ip daddr counter } return"
+  PROXY_LAN_OUT6="oifname $LAN_MATCH meta skgid $PROXY_GID meta l4proto { tcp, udp } th sport != { 53, 80, 443, 7874, 9090 } meta nfproto ipv6 ip6 daddr != { fe80::/10, ff00::/8 } update @lan_rx_dev6 { ip6 daddr counter } return"
+fi
 
 # Detect WireGuard listen ports (if wg is installed) so encrypted outer UDP counts as "other"
 WG_PORTS=""
@@ -165,15 +177,15 @@ table inet solstice_traffic {
   }
 
   chain tag_output {
-    type filter hook output priority -150; policy accept;
-    oifname $WAN_MATCH meta skgid $PROXY_GID meta mark 0x00000164 ct mark set ct mark & 0xcfffffff | 0x20000000 return
-    oifname $WAN_MATCH meta skgid $PROXY_GID ct mark set ct mark & 0xcfffffff | 0x10000000 return
+    type filter hook output priority -160; policy accept;
+    oifname $WAN_MATCH meta mark 0x00000164 ct mark set ct mark & 0xcfffffff | 0x20000000 return
+    $PROXY_DIRECT_OUT
     $WG_RULE_OUT
-    oifname $WAN_MATCH meta skgid != $PROXY_GID ct mark & 0x30000000 == 0 ct mark set ct mark & 0xcfffffff | 0x30000000
+    $PROXY_OTHER_OUT
   }
 
   chain tag_prerouting {
-    type filter hook prerouting priority -150; policy accept;
+    type filter hook prerouting priority -160; policy accept;
     $WG_RULE_IN
   }
 
@@ -212,9 +224,9 @@ table inet solstice_traffic {
   chain count_lan_proxy_out {
     type filter hook output priority 0; policy accept;
     oifname $LAN_MATCH meta l4proto { tcp, udp } th sport { 7890, 7891, 7892, 7893, 7894, 7895 } meta nfproto ipv4 ip daddr != { 224.0.0.0/4, 255.255.255.255 } update @lan_rx_dev { ip daddr counter } return
-    oifname $LAN_MATCH meta skgid $PROXY_GID meta l4proto { tcp, udp } th sport != { 53, 7874, 9090 } meta nfproto ipv4 ip daddr != { 224.0.0.0/4, 255.255.255.255 } update @lan_rx_dev { ip daddr counter } return
+    $PROXY_LAN_OUT4
     oifname $LAN_MATCH meta l4proto { tcp, udp } th sport { 7890, 7891, 7892, 7893, 7894, 7895 } meta nfproto ipv6 ip6 daddr != { fe80::/10, ff00::/8 } update @lan_rx_dev6 { ip6 daddr counter } return
-    oifname $LAN_MATCH meta skgid $PROXY_GID meta l4proto { tcp, udp } th sport != { 53, 7874, 9090 } meta nfproto ipv6 ip6 daddr != { fe80::/10, ff00::/8 } update @lan_rx_dev6 { ip6 daddr counter } return
+    $PROXY_LAN_OUT6
   }
 }
 EOF

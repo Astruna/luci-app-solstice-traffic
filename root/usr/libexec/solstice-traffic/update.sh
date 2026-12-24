@@ -119,7 +119,7 @@ sha256_file() {
 acquire_lock() {
 	if mkdir "$LOCK_DIR" 2>/dev/null; then
 		LOCK_HELD="1"
-		printf '%s\n' "$$" > "${LOCK_DIR}/pid"
+		printf '%s\n' "$$" > "${LOCK_DIR}/pid.tmp" && mv "${LOCK_DIR}/pid.tmp" "${LOCK_DIR}/pid"
 		return 0
 	fi
 	stale="0"
@@ -143,7 +143,7 @@ acquire_lock() {
 			rm -rf "${LOCK_DIR}.stale.$$"
 			if mkdir "$LOCK_DIR" 2>/dev/null; then
 				LOCK_HELD="1"
-				printf '%s\n' "$$" > "${LOCK_DIR}/pid"
+				printf '%s\n' "$$" > "${LOCK_DIR}/pid.tmp" && mv "${LOCK_DIR}/pid.tmp" "${LOCK_DIR}/pid"
 				return 0
 			fi
 		fi
@@ -214,13 +214,21 @@ if (!data || type(data) != 'object') {
 	exit(2);
 }
 
+function isSafeVer(v) {
+	return type(v) == 'string' && !!match(v, /^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?$/);
+}
+
+function isSafeTag(t) {
+	return type(t) == 'string' && !!match(t, /^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?$/);
+}
+
 function isSafeName(n) {
 	return type(n) == 'string' && !!match(n, /^luci-app-solstice-traffic[A-Za-z0-9._-]*\.(ipk|apk|tar\.gz)$/) && index(n, '..') < 0;
 }
 
 function isSafeUrl(u) {
-	if (type(u) != 'string' || !u) return false;
-	return index(u, ghBase + '/') == 0
+	if (type(u) != 'string' || !u || match(u, /[\s\x00-\x1f]/)) return false;
+	return index(u, ghBase + '/' + repo + '/') == 0
 		|| index(u, 'https://objects.githubusercontent.com/') == 0
 		|| index(u, 'https://release-assets.githubusercontent.com/') == 0;
 }
@@ -266,15 +274,17 @@ let sha256 = '';
 let sumsUrl = '';
 
 if (kind == 'latest') {
-	latest = replace(trim(data.version || ''), /^v/i, '');
-	tag = trim(data.tag || (latest ? 'v' + latest : ''));
+	let rawVer = replace(trim(data.version || ''), /^v/i, '');
+	let rawTag = trim(data.tag || (rawVer ? 'v' + rawVer : ''));
+	latest = isSafeVer(rawVer) ? rawVer : '';
+	tag = isSafeTag(rawTag) ? rawTag : (latest ? 'v' + latest : '');
 	notes = trim(data.notes || '');
 	publishedAt = trim(data.published_at || '');
 	if (tag) releaseUrl = `${ghBase}/${repo}/releases/tag/${tag}`;
 	let assets = data.assets || {};
 	for (let k in prefOrder) {
 		if (assets[k] && isSafeName(assets[k].name)) {
-			let candUrl = assets[k].url || `${ghBase}/${repo}/releases/download/${tag}/${assets[k].name}`;
+			let candUrl = assets[k].url || (tag ? `${ghBase}/${repo}/releases/download/${tag}/${assets[k].name}` : '');
 			if (!isSafeUrl(candUrl)) continue;
 			assetKind = k;
 			assetName = assets[k].name;
@@ -288,8 +298,10 @@ if (kind == 'latest') {
 		print(sprintf("%J\n", { ok: false, current: curVer, error: data.message }));
 		exit(0);
 	}
-	tag = trim(data.tag_name || '');
-	latest = replace(tag, /^v/i, '');
+	let rawTag = trim(data.tag_name || '');
+	let rawVer = replace(rawTag, /^v/i, '');
+	tag = isSafeTag(rawTag) ? rawTag : '';
+	latest = isSafeVer(rawVer) ? rawVer : '';
 	notes = trim(data.body || '');
 	publishedAt = trim(data.published_at || '');
 	releaseUrl = (data.html_url && isSafeUrl(data.html_url)) ? data.html_url : (tag ? `${ghBase}/${repo}/releases/tag/${tag}` : releaseUrl);
@@ -406,12 +418,12 @@ INSTALL_OK="0"
 
 case "$ASSET_KIND" in
 	apk)
-		if apk add --allow-untrusted "$PKG_FILE" > "$LOG_FILE" 2>&1; then
+		if SOLSTICE_TRAFFIC_UPDATER=1 apk add --allow-untrusted "$PKG_FILE" > "$LOG_FILE" 2>&1; then
 			INSTALL_OK="1"
 		fi
 		;;
 	ipk|opkg)
-		if opkg install --force-reinstall "$PKG_FILE" > "$LOG_FILE" 2>&1; then
+		if SOLSTICE_TRAFFIC_UPDATER=1 opkg install --force-reinstall "$PKG_FILE" > "$LOG_FILE" 2>&1; then
 			INSTALL_OK="1"
 		fi
 		;;

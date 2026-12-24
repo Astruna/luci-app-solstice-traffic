@@ -12,9 +12,11 @@ define Package/luci-app-solstice-traffic/postinst
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 rm -f /tmp/luci-indexcache.*
 rm -rf /tmp/luci-modulecache/
-/etc/init.d/rpcd restart >/dev/null 2>&1 || true
-/etc/init.d/solstice-traffic enable >/dev/null 2>&1 || true
-/etc/init.d/solstice-traffic start >/dev/null 2>&1 || true
+if [ -z "$${SOLSTICE_TRAFFIC_UPDATER:-}" ]; then
+  /etc/init.d/rpcd restart >/dev/null 2>&1 || true
+  /etc/init.d/solstice-traffic enable >/dev/null 2>&1 || true
+  /etc/init.d/solstice-traffic start >/dev/null 2>&1 || true
+fi
 exit 0
 endef
 

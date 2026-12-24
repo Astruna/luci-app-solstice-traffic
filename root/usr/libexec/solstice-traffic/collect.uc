@@ -20,14 +20,20 @@ const WAIT_LOCK   = FORCE_FLUSH || index(ARGV, '--wait') >= 0;
 
 function absInt(v) { return v < 0 ? -v : v; }
 
+let activeTmp = null;
+
 function acquireLock(waitSec) {
   let deadline = time() + (waitSec || 0);
   while (true) {
     if (mkdir(LOCK_DIR, 0o700)) return true;
     let st = stat(LOCK_DIR);
-    if (st && absInt(time() - (st.mtime || 0)) > 120) {
-      rmdir(LOCK_DIR);
-      if (mkdir(LOCK_DIR, 0o700)) return true;
+    let nowTs = time();
+    if (st && nowTs >= MIN_EPOCH && (st.mtime || 0) >= MIN_EPOCH && (nowTs - st.mtime) > 120) {
+      let stale = LOCK_DIR + '.stale.' + nowTs;
+      if (rename(LOCK_DIR, stale)) {
+        rmdir(stale);
+        if (mkdir(LOCK_DIR, 0o700)) return true;
+      }
     }
     if (time() >= deadline) return false;
     sleep(200);
@@ -36,10 +42,14 @@ function acquireLock(waitSec) {
 
 if (!acquireLock(WAIT_LOCK ? 5 : 0)) exit(0);
 
-// Ensure LOCK_DIR is cleaned up even if terminated by procd SIGTERM/SIGINT
+// Ensure LOCK_DIR and any in-flight temp file are cleaned up on procd SIGTERM/SIGINT
 if (type(signal) == 'function') {
   try {
-    let onSig = function() { rmdir(LOCK_DIR); exit(0); };
+    let onSig = function() {
+      if (activeTmp) unlink(activeTmp);
+      rmdir(LOCK_DIR);
+      exit(0);
+    };
     signal('TERM', onSig);
     signal('INT', onSig);
   } catch (e) {}
@@ -52,20 +62,25 @@ function readJson(path) {
 }
 
 function writeAtomic(path, obj) {
-  let tmp = path + '.tmp.' + time();
-  let f = open(tmp, 'w');
+  let tmp = path + '.tmp';
+  let payload = sprintf('%J\n', obj);
+  let f = open(tmp, 'w', 0o600);
   if (!f) return false;
-  let ok = f.write(sprintf('%J\n', obj));
-  if (ok != null) f.flush();
-  f.close();
-  if (ok == null) {
+  activeTmp = tmp;
+  let written = f.write(payload);
+  let flushed = (written == length(payload)) ? f.flush() : null;
+  let closed = f.close();
+  if (written != length(payload) || flushed == null || closed == null) {
     unlink(tmp);
+    activeTmp = null;
     return false;
   }
   if (!rename(tmp, path)) {
     unlink(tmp);
+    activeTmp = null;
     return false;
   }
+  activeTmp = null;
   return true;
 }
 
@@ -278,12 +293,12 @@ function readMihomoSplit(db) {
   try {
     let u = cursor();
     let specs = [
-      ['openclash', 'config', 'enable', '0', 'cn_port', '9090', 'dashboard_password'],
-      ['mihomo', 'config', 'enabled', '1', 'api_port', '9090', 'api_secret'],
-      ['nikki', 'config', 'enabled', '1', 'api_port', '9090', 'api_secret'],
+      ['openclash', 'config', 'enable', '0', 'config', 'cn_port', '9090', 'dashboard_password'],
+      ['mihomo', 'config', 'enabled', '1', 'mixin', 'api_port', '9090', 'api_secret'],
+      ['nikki', 'config', 'enabled', '1', 'mixin', 'api_port', '9090', 'api_secret'],
     ];
     for (let sp in specs) {
-      let pkg = sp[0], sec = sp[1], enOpt = sp[2], enExpect = sp[3];
+      let pkg = sp[0], sec = sp[1], enOpt = sp[2], enExpect = sp[3], apiSec = sp[4];
       let enVal = u.get(pkg, sec, enOpt);
       // OpenClash uses enable != '0' (defaults on when config exists); mihomo/nikki use enabled == '1'
       if (pkg == 'openclash') {
@@ -291,23 +306,41 @@ function readMihomoSplit(db) {
       } else {
         if (enVal != enExpect) continue;
       }
-      let p = u.get(pkg, sec, sp[4]) || sp[5];
+      let p = u.get(pkg, apiSec, sp[5]) || u.get(pkg, sec, sp[5]) || sp[6];
       if (p && match('' + p, /^[0-9]{2,5}$/)) {
         port = '' + p;
-        secret = u.get(pkg, sec, sp[6]) || '';
+        secret = u.get(pkg, apiSec, sp[7]) || u.get(pkg, sec, sp[7]) || '';
         break;
       }
     }
   } catch (e) {}
   if (!port) return null;
-  let safeSec = replace(replace('' + secret, /[\r\n]/g, ''), /'/g, "'\\''");
-  let curlHdr  = length(safeSec) ? `-H 'Authorization: Bearer ${safeSec}'` : '';
+  let cleanSec = replace('' + secret, /[\r\n]/g, '');
+  let hdrFile = null;
+  let cmd = '';
+  if (length(cleanSec)) {
+    hdrFile = '/tmp/solstice-traffic-hdr.tmp';
+    let hf = open(hdrFile, 'w', 0o600);
+    if (hf) {
+      let escCurl = replace(replace(cleanSec, /\\/g, '\\\\'), /"/g, '\\"');
+      hf.write(`header = "Authorization: Bearer ${escCurl}"\n`);
+      hf.close();
+    } else {
+      hdrFile = null;
+    }
+  }
+  let safeSec = replace(cleanSec, /'/g, "'\\''");
   let fetchHdr = length(safeSec) ? `--header='Authorization: Bearer ${safeSec}'` : '';
-  let cmd = `if command -v curl >/dev/null 2>&1; then curl -sS --max-time 2 --max-filesize 2097152 ${curlHdr} 'http://127.0.0.1:${port}/connections' 2>/dev/null; elif command -v uclient-fetch >/dev/null 2>&1; then uclient-fetch -q -T 2 -O - ${fetchHdr} 'http://127.0.0.1:${port}/connections' 2>/dev/null; fi`;
+  let curlCfg = hdrFile ? `-K '${hdrFile}'` : '';
+  cmd = `if command -v curl >/dev/null 2>&1; then curl -sS --max-time 2 --max-filesize 2097152 ${curlCfg} 'http://127.0.0.1:${port}/connections' 2>/dev/null; elif command -v uclient-fetch >/dev/null 2>&1; then uclient-fetch -q -T 2 -O - ${fetchHdr} 'http://127.0.0.1:${port}/connections' 2>/dev/null; fi`;
   let p = popen(cmd, 'r');
-  if (!p) return null;
+  if (!p) {
+    if (hdrFile) unlink(hdrFile);
+    return null;
+  }
   let raw = p.read(2097152);
   p.close();
+  if (hdrFile) unlink(hdrFile);
   if (!raw || substr(raw, 0, 1) != '{' || length(raw) >= 2097152) return null;
   let parsed;
   try { parsed = json(raw); } catch (e) { return null; }
@@ -325,12 +358,14 @@ function readMihomoSplit(db) {
     let id = type(c.id) == 'string' ? c.id : '';
     let rx = c.download || 0, tx = c.upload || 0;
     let pr = (id && prevConns[id]) ? prevConns[id] : null;
-    let drx = pr && rx >= pr[0] ? (rx - pr[0]) : rx;
-    let dtx = pr && tx >= pr[1] ? (tx - pr[1]) : tx;
+    let tracked = false;
     if (id && kept < 512) {
       nextConns[id] = [rx, tx];
       kept++;
+      tracked = true;
     }
+    let drx = (pr && rx >= pr[0]) ? (rx - pr[0]) : (tracked ? rx : 0);
+    let dtx = (pr && tx >= pr[1]) ? (tx - pr[1]) : (tracked ? tx : 0);
     // In Mihomo/Clash /connections, chains[0] is the final exit outbound node
     let chains = type(c.chains) == 'array' ? c.chains : [];
     let exitNode = length(chains) ? uc('' + chains[0]) : '';
@@ -644,12 +679,17 @@ if (snap) {
 
   // Reset updated_at even on backward clock step (once NTP is valid) so clockValid never latches forever
   if (ntpReady) db.updated_at = now;
-  let needFlush = FORCE_FLUSH || !db.last_flush || absInt(now - db.last_flush) >= 900 || !stat(DISK_PATH);
+  let diskExists = !!stat(DISK_PATH);
+  let needFlush = FORCE_FLUSH || !diskExists || (clockValid && (!db.last_flush || absInt(now - db.last_flush) >= 900));
   if (needFlush) {
-    mkdir(DISK_DIR, 0o755);
+    mkdir(DISK_DIR, 0o700);
     let prevFlush = db.last_flush;
-    db.last_flush = now;
-    if (!writeAtomic(DISK_PATH, db)) {
+    if (clockValid) db.last_flush = now;
+    let savedPrevConns = db.prev_conns;
+    delete db.prev_conns;
+    let flushedOk = writeAtomic(DISK_PATH, db);
+    db.prev_conns = savedPrevConns;
+    if (!flushedOk) {
       db.last_flush = prevFlush;
     }
   }

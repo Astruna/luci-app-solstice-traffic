@@ -6,6 +6,7 @@ STOP=10
 
 CRON_FILE="/etc/crontabs/root"
 RELOAD_LOCK="/tmp/solstice-traffic-reload.lock"
+RELOAD_LOCK_HELD="0"
 
 cleanup_legacy_cron() {
   if [ -f "$CRON_FILE" ] && grep -Fq "/usr/libexec/solstice-traffic/collect.uc" "$CRON_FILE"; then
@@ -15,7 +16,11 @@ cleanup_legacy_cron() {
 }
 
 release_reload_lock() {
-  rmdir "$RELOAD_LOCK" 2>/dev/null || true
+  if [ "$RELOAD_LOCK_HELD" = "1" ]; then
+    RELOAD_LOCK_HELD="0"
+    rmdir "$RELOAD_LOCK" 2>/dev/null || true
+    trap - EXIT INT TERM
+  fi
 }
 
 acquire_reload_lock() {
@@ -23,22 +28,26 @@ acquire_reload_lock() {
   while ! mkdir "$RELOAD_LOCK" 2>/dev/null; do
     # Reclaim stale lock directory older than 60s left behind by an abrupt kill
     if [ -n "$(find "$RELOAD_LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
-      rmdir "$RELOAD_LOCK" 2>/dev/null || true
-      mkdir "$RELOAD_LOCK" 2>/dev/null && break
+      if mv "$RELOAD_LOCK" "${RELOAD_LOCK}.stale.$$" 2>/dev/null; then
+        rmdir "${RELOAD_LOCK}.stale.$$" 2>/dev/null || true
+        mkdir "$RELOAD_LOCK" 2>/dev/null && break
+      fi
     fi
     tries=$((tries + 1))
     [ "$tries" -ge 30 ] && return 1
     sleep 1
   done
+  RELOAD_LOCK_HELD="1"
   trap release_reload_lock EXIT INT TERM
   return 0
 }
 
 start_service() {
   mkdir -p /etc/solstice-traffic
+  chmod 700 /etc/solstice-traffic 2>/dev/null || true
   cleanup_legacy_cron
   if acquire_reload_lock; then
-    nft list table inet solstice_traffic >/dev/null 2>&1 && /usr/libexec/solstice-traffic/collect.uc --flush >/dev/null 2>&1 || true
+    nft list table inet solstice_traffic >/dev/null 2>&1 && /usr/libexec/solstice-traffic/collect.uc --wait >/dev/null 2>&1 || true
     /usr/libexec/solstice-traffic/nft-setup.sh
     /usr/libexec/solstice-traffic/collect.uc --wait >/dev/null 2>&1 || true
     release_reload_lock
@@ -62,7 +71,7 @@ service_stopped() {
 
 reload_service() {
   if acquire_reload_lock; then
-    /usr/libexec/solstice-traffic/collect.uc --flush >/dev/null 2>&1 || true
+    /usr/libexec/solstice-traffic/collect.uc --wait >/dev/null 2>&1 || true
     /usr/libexec/solstice-traffic/nft-setup.sh
     /usr/libexec/solstice-traffic/collect.uc --wait >/dev/null 2>&1 || true
     release_reload_lock

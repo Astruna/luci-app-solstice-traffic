@@ -212,13 +212,21 @@ if (!data || type(data) != 'object') {
 	exit(2);
 }
 
+function isSafeVer(v) {
+	return type(v) == 'string' && !!match(v, /^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?$/);
+}
+
+function isSafeTag(t) {
+	return type(t) == 'string' && !!match(t, /^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?$/);
+}
+
 function isSafeName(n) {
 	return type(n) == 'string' && !!match(n, /^luci-app-solstice-traffic[A-Za-z0-9._-]*\.(ipk|apk|tar\.gz)$/) && index(n, '..') < 0;
 }
 
 function isSafeUrl(u) {
-	if (type(u) != 'string' || !u) return false;
-	return index(u, ghBase + '/') == 0
+	if (type(u) != 'string' || !u || match(u, /[\s\x00-\x1f]/)) return false;
+	return index(u, ghBase + '/' + repo + '/') == 0
 		|| index(u, 'https://objects.githubusercontent.com/') == 0
 		|| index(u, 'https://release-assets.githubusercontent.com/') == 0;
 }
@@ -236,12 +244,14 @@ let sha256 = '';
 let sumsUrl = '';
 
 if (kind == 'latest') {
-	version = trim(data.version || '');
-	tag = trim(data.tag || (version ? 'v' + version : ''));
+	let rawVer = replace(trim(data.version || ''), /^v/i, '');
+	let rawTag = trim(data.tag || (rawVer ? 'v' + rawVer : ''));
+	version = isSafeVer(rawVer) ? rawVer : '';
+	tag = isSafeTag(rawTag) ? rawTag : (version ? 'v' + version : '');
 	let assets = data.assets || {};
 	for (let k in prefOrder) {
 		if (assets[k] && isSafeName(assets[k].name)) {
-			let candUrl = assets[k].url || `${ghBase}/${repo}/releases/download/${tag}/${assets[k].name}`;
+			let candUrl = assets[k].url || (tag ? `${ghBase}/${repo}/releases/download/${tag}/${assets[k].name}` : '');
 			if (!isSafeUrl(candUrl)) continue;
 			assetKind = k;
 			assetName = assets[k].name;
@@ -251,8 +261,10 @@ if (kind == 'latest') {
 		}
 	}
 } else {
-	tag = trim(data.tag_name || '');
-	version = replace(tag, /^v/, '');
+	let rawTag = trim(data.tag_name || '');
+	let rawVer = replace(rawTag, /^v/i, '');
+	tag = isSafeTag(rawTag) ? rawTag : '';
+	version = isSafeVer(rawVer) ? rawVer : '';
 	let list = data.assets || [];
 	for (let a in list) {
 		if (a && a.name == 'SHA256SUMS' && isSafeUrl(a.browser_download_url)) {
@@ -305,16 +317,19 @@ PKG_FILE="${TMPDIR_WORK}/${ASSET_NAME}"
 log "Downloading ${ASSET_NAME} (${REL_TAG:-$REL_VERSION})..."
 fetch_to "$ASSET_URL" "$PKG_FILE" || die "Failed to download ${ASSET_URL}"
 
-if [ -n "$ASSET_SHA256" ]; then
-	RAW_SHA256="$(sha256_file "$PKG_FILE")"
-	ACTUAL_SHA256="$(printf '%s' "$RAW_SHA256" | tr 'A-F' 'a-f')"
-	if [ -z "$ACTUAL_SHA256" ] || [ "$ACTUAL_SHA256" != "$ASSET_SHA256" ]; then
-		die "SHA256 mismatch for ${ASSET_NAME}! expected=${ASSET_SHA256} actual=${ACTUAL_SHA256}"
-	fi
-	log "SHA256 verified: ${ACTUAL_SHA256}"
-else
-	log "Warning: release does not publish SHA256 checksum; continuing without checksum verification."
-fi
+case "$ASSET_SHA256" in
+	[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f])
+		RAW_SHA256="$(sha256_file "$PKG_FILE")"
+		ACTUAL_SHA256="$(printf '%s' "$RAW_SHA256" | tr 'A-F' 'a-f')"
+		if [ -z "$ACTUAL_SHA256" ] || [ "$ACTUAL_SHA256" != "$ASSET_SHA256" ]; then
+			die "SHA256 mismatch for ${ASSET_NAME}! expected=${ASSET_SHA256} actual=${ACTUAL_SHA256}"
+		fi
+		log "SHA256 verified: ${ACTUAL_SHA256}"
+		;;
+	*)
+		die "Release is missing a valid SHA256 checksum for ${ASSET_NAME}; refusing to install unverified package."
+		;;
+esac
 
 log "Installing via ${ASSET_KIND}..."
 case "$ASSET_KIND" in

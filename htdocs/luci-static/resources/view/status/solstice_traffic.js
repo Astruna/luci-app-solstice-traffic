@@ -149,10 +149,17 @@ return view.extend({
     }
 
     let closeTimer = 0;
-    function openDrawer(title, bodyHtml) {
+    let closeAnimHandler = null;
+    let drawerKind = null;
+    function openDrawer(title, bodyHtml, kind = 'device') {
       clearTimeout(closeTimer);
       closeTimer = 0;
       const drawer = $('#drawer');
+      if (closeAnimHandler) {
+        drawer.removeEventListener('animationend', closeAnimHandler);
+        closeAnimHandler = null;
+      }
+      drawerKind = kind;
       drawer.classList.remove('closing');
       drawer.innerHTML = `<div class="dlg-head"><h2>${esc(title)}</h2><button type="button" class="dlg-close" id="drawerClose" aria-label="${t('关闭', 'Close')}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div><div class="dlg-body">${bodyHtml}</div>`;
       if (!drawer.open) drawer.showModal();
@@ -168,16 +175,23 @@ return view.extend({
       const done = () => {
         clearTimeout(closeTimer);
         closeTimer = 0;
+        if (closeAnimHandler) {
+          drawer.removeEventListener('animationend', closeAnimHandler);
+          closeAnimHandler = null;
+        }
+        drawerKind = null;
         drawer.classList.remove('closing');
         if (drawer.open) drawer.close();
       };
+      closeAnimHandler = done;
       drawer.addEventListener('animationend', done, { once: true });
       closeTimer = setTimeout(done, 240);
     }
 
+    const safeHref = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : '');
     const curVer = (verInfo && verInfo.current) || '0.1.0';
     const pkgMgr = (verInfo && verInfo.pkg_mgr) || 'opkg';
-    const repoUrl = (verInfo && verInfo.repo_url) || REPO_URL;
+    const repoUrl = safeHref(verInfo && verInfo.repo_url) || REPO_URL;
     const updState = {
       busy: false,
       reloading: false,
@@ -191,7 +205,7 @@ return view.extend({
     };
 
     root.innerHTML = `
-      <link rel="stylesheet" href="/luci-static/solstice-traffic/traffic.css?v=10">
+      <link rel="stylesheet" href="/luci-static/solstice-traffic/traffic.css?v=11">
       <div class="top-bar">
         <div class="group">
           <span class="pill-live"><i class="dot pulse-dot"></i>${t('内核精确计数 · 每 60s 采样', 'Kernel nftables · 60s')}</span>
@@ -893,6 +907,8 @@ return view.extend({
 
     function renderUpdaterModal() {
       const hasUpd = !!(updState.check && updState.check.has_update && !updState.reloading);
+      const latestVer = hasUpd ? esc(updState.check.latest) : '';
+      const relHref = safeHref(updState.releaseUrl);
       const body = `
         <div class="upd-card">
           <div class="upd-head">
@@ -906,17 +922,17 @@ return view.extend({
               <button type="button" class="control upd-btn" id="updCheckBtn"${updState.busy || updState.reloading ? ' disabled' : ''}>${t('检查更新', 'Check for Updates')}</button>
               ${
                 hasUpd
-                  ? `<button type="button" class="control upd-btn primary" id="updRunBtn"${updState.busy ? ' disabled' : ''}>${t('立即更新至 v' + updState.check.latest, 'Update to v' + updState.check.latest)}</button>`
+                  ? `<button type="button" class="control upd-btn primary" id="updRunBtn"${updState.busy ? ' disabled' : ''}>${t('立即更新至 v', 'Update to v')}${latestVer}</button>`
                   : ''
               }
             </div>
           </div>
           <div class="upd-msg">${esc(updState.msg)}</div>
           ${
-            updState.notes || updState.releaseUrl
+            updState.notes || relHref
               ? `<div class="upd-notes">
                   ${updState.notes ? `<pre class="upd-pre">${esc(updState.notes)}</pre>` : ''}
-                  ${updState.releaseUrl ? `<a class="upd-link" href="${esc(updState.releaseUrl)}" target="_blank" rel="noopener noreferrer">${t('在 GitHub 查看完整更新日志 ↗', 'View full release notes on GitHub ↗')}</a>` : ''}
+                  ${relHref ? `<a class="upd-link" href="${esc(relHref)}" target="_blank" rel="noopener noreferrer">${t('在 GitHub 查看完整更新日志 ↗', 'View full release notes on GitHub ↗')}</a>` : ''}
                 </div>`
               : ''
           }
@@ -924,7 +940,7 @@ return view.extend({
         </div>
         <p class="upd-hint">${t('直接从 GitHub Releases 检查最新版本并校验 SHA256 后升级；/etc/solstice-traffic 历史统计数据会自动保留。', 'Checks GitHub Releases and verifies SHA256 before installing. Historical traffic data in /etc/solstice-traffic is preserved automatically.')}</p>
       `;
-      openDrawer(t('Solstice 流量统计 · 版本与更新', 'Solstice Traffic · Version & Updates'), body);
+      openDrawer(t('Solstice 流量统计 · 版本与更新', 'Solstice Traffic · Version & Updates'), body, 'updater');
       const chkBtn = $('#updCheckBtn');
       const runBtn = $('#updRunBtn');
       if (chkBtn) chkBtn.onclick = runTrafficCheck;
@@ -990,7 +1006,7 @@ return view.extend({
         })
         .finally(() => {
           updState.busy = false;
-          if ($('#drawer')?.open) renderUpdaterModal();
+          if ($('#drawer')?.open && drawerKind === 'updater') renderUpdaterModal();
         });
     }
 
@@ -1040,7 +1056,7 @@ return view.extend({
         })
         .finally(() => {
           if (!updState.reloading) updState.busy = false;
-          if ($('#drawer')?.open) renderUpdaterModal();
+          if ($('#drawer')?.open && drawerKind === 'updater') renderUpdaterModal();
         });
     }
 
@@ -1048,8 +1064,11 @@ return view.extend({
       renderUpdaterModal();
     });
 
+    let cssReadyTimer = 0;
     const markCssReady = () => {
-      if (host.dataset.cssReady === '1') return;
+      if (cleaned || host.dataset.cssReady === '1') return;
+      clearTimeout(cssReadyTimer);
+      cssReadyTimer = 0;
       host.dataset.cssReady = '1';
       host.style.visibility = '';
       document.dispatchEvent(new CustomEvent('solstice-shadow-ready'));
@@ -1060,7 +1079,7 @@ return view.extend({
       cssLink.addEventListener('load', markCssReady, { once: true });
       cssLink.addEventListener('error', markCssReady, { once: true });
     }
-    setTimeout(markCssReady, 350);
+    cssReadyTimer = setTimeout(markCssReady, 350);
 
     let lastChartW = 0;
     let lastChartH = 0;
@@ -1075,6 +1094,7 @@ return view.extend({
       ro?.disconnect();
       document.removeEventListener('solstice-appearance', syncDark);
       window.removeEventListener('pagehide', cleanup);
+      if (cssReadyTimer) clearTimeout(cssReadyTimer);
       if (resizeRaf) cancelAnimationFrame(resizeRaf);
       if (closeTimer) clearTimeout(closeTimer);
       try { poll.remove(pollFn); } catch {}

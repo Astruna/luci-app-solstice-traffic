@@ -7,6 +7,9 @@
       }
     },
     "write": {
+      "ubus": {
+        "file": [ "exec" ]
+      },
       "file": {
         "/usr/libexec/solstice-traffic/update.sh": [ "exec" ]
       }
