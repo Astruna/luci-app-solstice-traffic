@@ -37,12 +37,13 @@ jobs:
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
 
-      - name: Run syntax & Playwright UI gate
+      - name: Run syntax, updater & Playwright UI gate
         run: |
           node --check htdocs/luci-static/resources/view/status/solstice_traffic.js
-          for f in root/etc/init.d/solstice-traffic root/usr/libexec/solstice-traffic/*.sh; do
+          for f in install.sh root/etc/init.d/solstice-traffic root/usr/libexec/solstice-traffic/*.sh; do
             [ -f "$f" ] && sh -n "$f"
           done
+          node tests/updater.cjs
           npm install --no-save playwright-core
           npx playwright-core install chromium
           node tests/traffic.cjs

@@ -71,11 +71,18 @@ def write_overlay_tar(tar_obj: tarfile.TarFile, dot_prefix: bool = False) -> int
             info.uname = 'root'
             info.gname = 'root'
             st = path.stat()
-            info.size = st.st_size
-            info.mtime = int(st.st_mtime)
-            installed_bytes += st.st_size
-            with path.open('rb') as data:
-                tar_obj.addfile(info, data)
+            if rel == 'usr/share/solstice-traffic/version':
+                ver_bytes = (version + '\n').encode('utf-8')
+                info.size = len(ver_bytes)
+                info.mtime = int(st.st_mtime)
+                installed_bytes += len(ver_bytes)
+                tar_obj.addfile(info, io.BytesIO(ver_bytes))
+            else:
+                info.size = st.st_size
+                info.mtime = int(st.st_mtime)
+                installed_bytes += st.st_size
+                with path.open('rb') as data:
+                    tar_obj.addfile(info, data)
     return installed_bytes
 
 

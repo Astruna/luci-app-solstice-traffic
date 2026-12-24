@@ -23,10 +23,13 @@ jobs:
       - name: Static syntax checks (JS / Shell / Python)
         run: |
           node --check htdocs/luci-static/resources/view/status/solstice_traffic.js
-          for f in root/etc/init.d/solstice-traffic root/usr/libexec/solstice-traffic/*.sh; do
+          for f in install.sh root/etc/init.d/solstice-traffic root/usr/libexec/solstice-traffic/*.sh; do
             [ -f "$f" ] && sh -n "$f"
           done
           python3 -m py_compile tools/package.py
+
+      - name: Run Updater & Installer verification suite
+        run: node tests/updater.cjs
 
       - name: Package .tar.gz & .ipk dry-run
         run: python3 tools/package.py --ipk --release-meta

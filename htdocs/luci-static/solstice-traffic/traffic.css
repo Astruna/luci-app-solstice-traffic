@@ -82,6 +82,19 @@ h2 { font-size: 15.5px; letter-spacing: -0.2px; }
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 20px;
   font-size: 12px; color: var(--green); background: var(--mint); white-space: nowrap;
 }
+.pill-ver {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 20px;
+  font-size: 12px; font-weight: 560; font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: var(--sub); background: var(--glass); border: 1px solid var(--line);
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+.pill-ver:hover {
+  color: var(--blue); border-color: var(--line-strong); background: var(--soft);
+}
+.pill-ver.has-update {
+  color: var(--blue); border-color: color-mix(in srgb, var(--blue) 42%, transparent);
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 .pulse-dot { animation: pulse 2.2s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
@@ -327,6 +340,43 @@ dialog .dlg-close {
 }
 dialog .dlg-close:hover { background: color-mix(in srgb, var(--blue) 12%, transparent); border-color: color-mix(in srgb, var(--blue) 35%, transparent); color: var(--blue); }
 dialog .dlg-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 16px 22px 22px; }
+.upd-card {
+  display: flex; flex-direction: column; gap: 11px; padding: 14px 15px; border-radius: 14px;
+  background: var(--soft); border: 1px solid var(--line);
+}
+.upd-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px;
+}
+.upd-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.upd-ver { font-size: 15px; font-weight: 660; font-variant-numeric: tabular-nums; color: var(--ink); }
+.upd-mgr {
+  font-size: 11px; font-weight: 620; text-transform: uppercase; letter-spacing: 0.03em;
+  padding: 2px 7px; border-radius: 6px; color: var(--sub); background: var(--glass); border: 1px solid var(--line);
+}
+.upd-badge {
+  font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--sub); background: var(--glass);
+}
+.upd-badge.is-ok { color: var(--green); border-color: color-mix(in srgb, var(--green) 36%, transparent); background: var(--mint); }
+.upd-badge.is-update, .upd-badge.is-busy { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 36%, transparent); background: color-mix(in srgb, var(--blue) 12%, transparent); }
+.upd-badge.is-err { color: #dc2626; border-color: rgba(220, 38, 38, 0.36); background: rgba(220, 38, 38, 0.11); }
+.upd-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.upd-btn { min-height: 32px; padding: 5px 12px; font-size: 12.5px; font-weight: 560; }
+.upd-btn.primary {
+  background: linear-gradient(135deg, #3b82f6, #2563eb); border-color: transparent; color: #ffffff;
+}
+.upd-btn.primary:hover { color: #ffffff; filter: brightness(1.06); }
+.upd-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.upd-msg { font-size: 13px; line-height: 1.55; color: var(--sub); overflow-wrap: anywhere; word-break: break-word; }
+.upd-notes { display: flex; flex-direction: column; gap: 6px; }
+.upd-pre {
+  margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--glass); border: 1px solid var(--line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.55; color: var(--ink);
+  white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow: auto;
+}
+.upd-link { font-size: 12.5px; font-weight: 560; color: var(--blue); text-decoration: none; }
+.upd-link:hover { text-decoration: underline; }
+.upd-hint { margin: 12px 0 0; font-size: 12px; line-height: 1.55; color: var(--muted); }
 dialog[open]:not(.closing) { animation: modal-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
 dialog.closing { pointer-events: none; animation: modal-out 0.16s ease-in forwards; }
 @keyframes modal-in { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.968); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }

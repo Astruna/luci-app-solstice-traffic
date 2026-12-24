@@ -91,6 +91,17 @@ All traffic buckets sum cleanly to your router's real WAN throughput with **zero
 
 ## Installation
 
+### One-Line Install from GitHub Releases (Recommended)
+
+Run on your OpenWrt 23.05+ router via SSH (auto-detects `opkg` / `apk`, verifies SHA256, enables & starts the collector daemon):
+
+```sh
+sh -c "$(wget -qO- https://raw.githubusercontent.com/Astruna/luci-app-solstice-traffic/main/install.sh)"
+```
+
+Optional flags: `--version v0.1.0`, `--uninstall` (preserves `/etc/solstice-traffic/data.json`), or `--purge` (also removes history).
+After installation, click the **version pill (`v0.1.0`)** in the top bar of **Status → Traffic Statistics** (or **System → Solstice Settings → Version & Updates** when using `luci-theme-solstice`) to check and install updates in one click.
+
 ### Option 1: Install `.ipk` from GitHub Releases (OpenWrt 23.05 / 24.10)
 
 Download `luci-app-solstice-traffic_<version>-1_all.ipk` from [Releases](../../releases) to your router and run:

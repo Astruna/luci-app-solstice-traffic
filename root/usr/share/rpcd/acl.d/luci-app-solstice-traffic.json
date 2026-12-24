@@ -1,9 +1,14 @@
 {
   "luci-app-solstice-traffic": {
-    "description": "Read-only access to Solstice kernel traffic statistics",
+    "description": "Access to Solstice kernel traffic statistics and scoped GitHub updater",
     "read": {
       "ubus": {
         "luci.solstice-traffic": [ "summary" ]
+      }
+    },
+    "write": {
+      "file": {
+        "/usr/libexec/solstice-traffic/update.sh": [ "exec" ]
       }
     }
   }

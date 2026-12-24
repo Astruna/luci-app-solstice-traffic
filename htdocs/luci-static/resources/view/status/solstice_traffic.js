@@ -2,6 +2,10 @@
 'require view';
 'require rpc';
 'require poll';
+'require fs';
+
+const UPDATER_BIN = '/usr/libexec/solstice-traffic/update.sh';
+const REPO_URL = 'https://github.com/Astruna/luci-app-solstice-traffic';
 
 const callSummary = rpc.declare({
   object: 'luci.solstice-traffic',
@@ -9,16 +13,45 @@ const callSummary = rpc.declare({
   expect: {},
 });
 
+function parseExecJson(res) {
+  const raw = res && typeof res.stdout === 'string' ? res.stdout.trim() : '';
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    const idx = raw.lastIndexOf('{');
+    if (idx >= 0) {
+      try {
+        return JSON.parse(raw.slice(idx));
+      } catch {}
+    }
+    return null;
+  }
+}
+
 return view.extend({
   handleSaveApply: null,
   handleSave: null,
   handleReset: null,
 
   load: function () {
-    return callSummary().catch(() => ({ ok: false }));
+    const sumP = callSummary().catch(() => ({ ok: false }));
+    const verP =
+      typeof fs !== 'undefined' && fs && typeof fs.exec === 'function'
+        ? fs
+            .exec(UPDATER_BIN, ['version'])
+            .then((res) => parseExecJson(res))
+            .catch(() => null)
+        : Promise.resolve(null);
+    return Promise.all([sumP, verP]).then(([summary, verInfo]) => ({
+      summary,
+      verInfo,
+    }));
   },
 
-  render: function (initial) {
+  render: function (loaded) {
+    const initial = loaded && loaded.summary ? loaded.summary : loaded;
+    const verInfo = loaded && loaded.verInfo && loaded.verInfo.ok ? loaded.verInfo : null;
     const zh = /^zh/i.test(document.documentElement.lang || navigator.language);
     const t = (cn, en) => (zh ? cn : en);
     const esc = (s) =>
@@ -142,11 +175,30 @@ return view.extend({
       closeTimer = setTimeout(done, 240);
     }
 
+    const curVer = (verInfo && verInfo.current) || '0.1.0';
+    const pkgMgr = (verInfo && verInfo.pkg_mgr) || 'opkg';
+    const repoUrl = (verInfo && verInfo.repo_url) || REPO_URL;
+    const updState = {
+      busy: false,
+      reloading: false,
+      tone: 'idle',
+      badge: t('未检查', 'Not checked'),
+      msg: t('点击「检查更新」获取 GitHub 最新版本。', 'Click "Check for Updates" to query GitHub Releases.'),
+      check: null,
+      notes: '',
+      releaseUrl: '',
+      log: '',
+    };
+
     root.innerHTML = `
-      <link rel="stylesheet" href="/luci-static/solstice-traffic/traffic.css?v=9">
+      <link rel="stylesheet" href="/luci-static/solstice-traffic/traffic.css?v=10">
       <div class="top-bar">
         <div class="group">
           <span class="pill-live"><i class="dot pulse-dot"></i>${t('内核精确计数 · 每 60s 采样', 'Kernel nftables · 60s')}</span>
+          <button type="button" class="pill-ver" id="verBtn" title="${t('版本信息与在线更新', 'Version & GitHub Updates')}">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            <span id="verTxt">v${esc(curVer)}</span>
+          </button>
         </div>
         <div class="tools">
           <div class="seg" id="rangeSeg">
@@ -837,6 +889,163 @@ return view.extend({
       a.download = `solstice-traffic-${state.range}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    function renderUpdaterModal() {
+      const hasUpd = !!(updState.check && updState.check.has_update && !updState.reloading);
+      const body = `
+        <div class="upd-card">
+          <div class="upd-head">
+            <div class="upd-meta">
+              <span class="upd-ver">v${esc(curVer)}</span>
+              <span class="upd-mgr">${esc(pkgMgr)}</span>
+              <span class="upd-badge is-${esc(updState.tone)}">${esc(updState.badge)}</span>
+              <a class="upd-link" href="${esc(repoUrl)}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            </div>
+            <div class="upd-actions">
+              <button type="button" class="control upd-btn" id="updCheckBtn"${updState.busy || updState.reloading ? ' disabled' : ''}>${t('检查更新', 'Check for Updates')}</button>
+              ${
+                hasUpd
+                  ? `<button type="button" class="control upd-btn primary" id="updRunBtn"${updState.busy ? ' disabled' : ''}>${t('立即更新至 v' + updState.check.latest, 'Update to v' + updState.check.latest)}</button>`
+                  : ''
+              }
+            </div>
+          </div>
+          <div class="upd-msg">${esc(updState.msg)}</div>
+          ${
+            updState.notes || updState.releaseUrl
+              ? `<div class="upd-notes">
+                  ${updState.notes ? `<pre class="upd-pre">${esc(updState.notes)}</pre>` : ''}
+                  ${updState.releaseUrl ? `<a class="upd-link" href="${esc(updState.releaseUrl)}" target="_blank" rel="noopener noreferrer">${t('在 GitHub 查看完整更新日志 ↗', 'View full release notes on GitHub ↗')}</a>` : ''}
+                </div>`
+              : ''
+          }
+          ${updState.log ? `<pre class="upd-pre">${esc(updState.log)}</pre>` : ''}
+        </div>
+        <p class="upd-hint">${t('直接从 GitHub Releases 检查最新版本并校验 SHA256 后升级；/etc/solstice-traffic 历史统计数据会自动保留。', 'Checks GitHub Releases and verifies SHA256 before installing. Historical traffic data in /etc/solstice-traffic is preserved automatically.')}</p>
+      `;
+      openDrawer(t('Solstice 流量统计 · 版本与更新', 'Solstice Traffic · Version & Updates'), body);
+      const chkBtn = $('#updCheckBtn');
+      const runBtn = $('#updRunBtn');
+      if (chkBtn) chkBtn.onclick = runTrafficCheck;
+      if (runBtn) runBtn.onclick = runTrafficUpgrade;
+    }
+
+    function runTrafficCheck() {
+      if (updState.busy || updState.reloading) return;
+      if (typeof fs === 'undefined' || !fs || typeof fs.exec !== 'function') {
+        updState.tone = 'err';
+        updState.badge = t('不可用', 'Unavailable');
+        updState.msg = t('当前环境不支持 LuCI fs.exec 调用。', 'LuCI fs.exec is unavailable in this environment.');
+        renderUpdaterModal();
+        return;
+      }
+      updState.busy = true;
+      updState.log = '';
+      updState.notes = '';
+      updState.releaseUrl = '';
+      updState.check = null;
+      updState.tone = 'busy';
+      updState.badge = t('检查中…', 'Checking…');
+      updState.msg = t('正在从 GitHub 获取最新版本信息…', 'Fetching latest release metadata from GitHub…');
+      renderUpdaterModal();
+
+      fs.exec(UPDATER_BIN, ['check'])
+        .then((res) => {
+          const data = parseExecJson(res);
+          if (!data || !data.ok) {
+            updState.tone = 'err';
+            updState.badge = t('检查失败', 'Check Failed');
+            updState.msg =
+              (data && data.error) ||
+              (res && res.stderr && res.stderr.trim()) ||
+              t('无法连接 GitHub Releases。', 'Failed to reach GitHub Releases.');
+            updState.log = (data && data.log) || '';
+            return;
+          }
+          updState.check = data;
+          if (data.has_update) {
+            updState.tone = 'update';
+            updState.badge = t('有新版本 v' + data.latest, 'Update v' + data.latest);
+            updState.msg = t(
+              '当前 v' + data.current + ' → 最新 v' + data.latest + (data.asset_name ? '（' + data.asset_name + '）' : ''),
+              'Current v' + data.current + ' → Latest v' + data.latest + (data.asset_name ? ' (' + data.asset_name + ')' : ''),
+            );
+            updState.notes = data.notes || '';
+            updState.releaseUrl = data.release_url || '';
+            $('#verBtn')?.classList.add('has-update');
+          } else {
+            updState.tone = 'ok';
+            updState.badge = t('已是最新', 'Up to Date');
+            updState.msg = t(
+              '当前版本 v' + data.current + ' 已是 GitHub 最新版本。',
+              'Current version v' + data.current + ' is already the latest release.',
+            );
+          }
+        })
+        .catch((err) => {
+          updState.tone = 'err';
+          updState.badge = t('检查失败', 'Check Failed');
+          updState.msg = String(err && err.message ? err.message : err);
+        })
+        .finally(() => {
+          updState.busy = false;
+          if ($('#drawer')?.open) renderUpdaterModal();
+        });
+    }
+
+    function runTrafficUpgrade() {
+      if (updState.busy || updState.reloading) return;
+      if (typeof fs === 'undefined' || !fs || typeof fs.exec !== 'function') return;
+      updState.busy = true;
+      updState.log = '';
+      updState.tone = 'busy';
+      updState.badge = t('更新中…', 'Updating…');
+      updState.msg = t(
+        '正在从 GitHub 下载、校验 SHA256 并安装新版本，请勿关闭页面…',
+        'Downloading from GitHub, verifying SHA256, and installing. Please keep this page open…',
+      );
+      renderUpdaterModal();
+
+      fs.exec(UPDATER_BIN, ['upgrade'])
+        .then((res) => {
+          const data = parseExecJson(res);
+          if (!data || !data.ok) {
+            updState.tone = 'err';
+            updState.badge = t('更新失败', 'Update Failed');
+            updState.msg =
+              (data && data.error) ||
+              (res && res.stderr && res.stderr.trim()) ||
+              t('更新失败，请查看日志。', 'Upgrade failed. See log below.');
+            updState.log = (data && data.log) || '';
+            return;
+          }
+          updState.reloading = true;
+          updState.tone = 'ok';
+          updState.badge = t('更新成功', 'Updated');
+          updState.msg = t(
+            '已从 v' + data.from + ' 更新至 v' + data.to + '，正在自动刷新页面…',
+            'Updated from v' + data.from + ' to v' + data.to + '. Reloading page…',
+          );
+          setTimeout(() => {
+            if (typeof window !== 'undefined' && window.location && typeof window.location.reload === 'function') {
+              window.location.reload();
+            }
+          }, 1500);
+        })
+        .catch((err) => {
+          updState.tone = 'err';
+          updState.badge = t('更新失败', 'Update Failed');
+          updState.msg = String(err && err.message ? err.message : err);
+        })
+        .finally(() => {
+          if (!updState.reloading) updState.busy = false;
+          if ($('#drawer')?.open) renderUpdaterModal();
+        });
+    }
+
+    $('#verBtn')?.addEventListener('click', () => {
+      renderUpdaterModal();
     });
 
     const markCssReady = () => {
