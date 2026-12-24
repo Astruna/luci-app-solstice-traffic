@@ -215,11 +215,11 @@ if (!data || type(data) != 'object') {
 }
 
 function isSafeVer(v) {
-	return type(v) == 'string' && !!match(v, /^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[A-Za-z0-9._-]+)?$/);
+	return type(v) == 'string' && !!match(v, /^[0-9]+\.[0-9]+(\.[0-9]+)?(-[A-Za-z0-9._-]+)?$/);
 }
 
 function isSafeTag(t) {
-	return type(t) == 'string' && !!match(t, /^v?[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[A-Za-z0-9._-]+)?$/);
+	return type(t) == 'string' && !!match(t, /^v?[0-9]+\.[0-9]+(\.[0-9]+)?(-[A-Za-z0-9._-]+)?$/);
 }
 
 function isSafeName(n) {
@@ -227,7 +227,7 @@ function isSafeName(n) {
 }
 
 function isSafeUrl(u) {
-	if (type(u) != 'string' || !u || match(u, /[\s\x00-\x1f]/)) return false;
+	if (type(u) != 'string' || !u || match(u, /[ \t\r\n]/)) return false;
 	return index(u, ghBase + '/' + repo + '/') == 0
 		|| index(u, 'https://objects.githubusercontent.com/') == 0
 		|| index(u, 'https://release-assets.githubusercontent.com/') == 0;

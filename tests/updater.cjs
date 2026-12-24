@@ -91,6 +91,7 @@ function sha256(buf) {
     assert(ucodeBlocks.length > 0, `${path.basename(script)} should contain ucode blocks`);
     assert(!/\?\.|\?\.\[/.test(ucodeBlocks), `${path.basename(script)} ucode must not use optional chaining`);
     assert(!/let\s*\[/.test(ucodeBlocks), `${path.basename(script)} ucode must not use array destructuring`);
+    assert(!/\(\?:|\\x[0-9a-fA-F]{2}|\[[^\]]*\\[sSdDwW]/.test(ucodeBlocks), `${path.basename(script)} ucode regexes must be POSIX ERE compatible`);
   }
 
   // 1. Test tools/package.py --ipk --release-meta & tarball permissions

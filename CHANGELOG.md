@@ -5,6 +5,11 @@ GitHub Releases and the in-page updater (`latest.json`) automatically sync relea
 
 ## [Unreleased]
 
+## v1.0-rc2 (2026-12-24)
+
+### Fixes / 修复
+- **OpenWrt 23.05 `ucode` Regex Compatibility / 兼容 OpenWrt 23.05 `ucode` POSIX ERE 正则**: Replaced PCRE-only `(?:...)` and `[\s\x00-\x1f]` patterns in `install.sh` and `update.sh` with pure POSIX ERE regexes, and added static regression guards in `tests/updater.cjs`.
+
 ## v1.0-rc1 (2026-12-24)
 
 ### Highlights / 核心特性
