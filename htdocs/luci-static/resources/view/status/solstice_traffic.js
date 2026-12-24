@@ -905,6 +905,73 @@ return view.extend({
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
+    function renderInlineMdHtml(text) {
+      let out = '';
+      const re = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
+      let last = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        if (m.index > last) out += esc(text.slice(last, m.index));
+        if (m[1] !== undefined) {
+          out += `<code>${esc(m[1])}</code>`;
+        } else if (m[2] !== undefined) {
+          out += `<strong>${esc(m[2])}</strong>`;
+        } else if (m[3] !== undefined && m[4] !== undefined) {
+          const href = safeHref(m[4]);
+          out += href
+            ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(m[3])}</a>`
+            : esc(m[3]);
+        }
+        last = re.lastIndex;
+      }
+      if (last < text.length) out += esc(text.slice(last));
+      return out;
+    }
+
+    function renderMarkdownHtml(md) {
+      const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
+      const blocks = [];
+      let listTag = '';
+      let listItems = [];
+      const flushList = () => {
+        if (!listItems.length) return;
+        blocks.push(`<${listTag} class="upd-md-list">${listItems.join('')}</${listTag}>`);
+        listItems = [];
+        listTag = '';
+      };
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) {
+          flushList();
+          continue;
+        }
+        const hm = line.match(/^#{1,4}\s+(.+)$/);
+        if (hm) {
+          flushList();
+          blocks.push(`<div class="upd-md-h">${renderInlineMdHtml(hm[1])}</div>`);
+          continue;
+        }
+        const um = line.match(/^[-*]\s+(.+)$/);
+        if (um) {
+          if (listTag && listTag !== 'ul') flushList();
+          listTag = 'ul';
+          listItems.push(`<li>${renderInlineMdHtml(um[1])}</li>`);
+          continue;
+        }
+        const om = line.match(/^\d+\.\s+(.+)$/);
+        if (om) {
+          if (listTag && listTag !== 'ol') flushList();
+          listTag = 'ol';
+          listItems.push(`<li>${renderInlineMdHtml(om[1])}</li>`);
+          continue;
+        }
+        flushList();
+        blocks.push(`<p class="upd-md-p">${renderInlineMdHtml(line)}</p>`);
+      }
+      flushList();
+      return blocks.join('');
+    }
+
     function renderUpdaterModal() {
       const hasUpd = !!(updState.check && updState.check.has_update && !updState.reloading);
       const latestVer = hasUpd ? esc(updState.check.latest) : '';
@@ -931,7 +998,7 @@ return view.extend({
           ${
             updState.notes || relHref
               ? `<div class="upd-notes">
-                  ${updState.notes ? `<pre class="upd-pre">${esc(updState.notes)}</pre>` : ''}
+                  ${updState.notes ? `<div class="upd-notes-md">${renderMarkdownHtml(updState.notes)}</div>` : ''}
                   ${relHref ? `<a class="upd-link" href="${esc(relHref)}" target="_blank" rel="noopener noreferrer">${t('在 GitHub 查看完整更新日志 ↗', 'View full release notes on GitHub ↗')}</a>` : ''}
                 </div>`
               : ''
