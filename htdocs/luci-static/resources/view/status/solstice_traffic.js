@@ -205,7 +205,7 @@ return view.extend({
     };
 
     root.innerHTML = `
-      <link rel="stylesheet" href="/luci-static/solstice-traffic/traffic.css?v=11">
+      <link rel="stylesheet" href="/luci-static/solstice-traffic/traffic.css?v=12">
       <div class="top-bar">
         <div class="group">
           <span class="pill-live"><i class="dot pulse-dot"></i>${t('内核精确计数 · 每 60s 采样', 'Kernel nftables · 60s')}</span>
@@ -905,6 +905,20 @@ return view.extend({
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
+    function renderCodeSpansHtml(text) {
+      let out = '';
+      const re = /`([^`\n]+)`/g;
+      let last = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        if (m.index > last) out += esc(text.slice(last, m.index));
+        out += `<code>${esc(m[1])}</code>`;
+        last = re.lastIndex;
+      }
+      if (last < text.length) out += esc(text.slice(last));
+      return out;
+    }
+
     function renderInlineMdHtml(text) {
       let out = '';
       const re = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
@@ -915,7 +929,7 @@ return view.extend({
         if (m[1] !== undefined) {
           out += `<code>${esc(m[1])}</code>`;
         } else if (m[2] !== undefined) {
-          out += `<strong>${esc(m[2])}</strong>`;
+          out += `<strong>${renderCodeSpansHtml(m[2])}</strong>`;
         } else if (m[3] !== undefined && m[4] !== undefined) {
           const href = safeHref(m[4]);
           out += href
@@ -945,7 +959,7 @@ return view.extend({
           flushList();
           continue;
         }
-        const hm = line.match(/^#{1,4}\s+(.+)$/);
+        const hm = line.match(/^#{1,6}\s+(.+)$/);
         if (hm) {
           flushList();
           blocks.push(`<div class="upd-md-h">${renderInlineMdHtml(hm[1])}</div>`);
@@ -1172,6 +1186,9 @@ return view.extend({
       host.dataset.cssReady = '1';
       host.style.visibility = '';
       document.dispatchEvent(new CustomEvent('solstice-shadow-ready'));
+      const wrap = $('#chartWrap');
+      lastChartW = Math.round(wrap?.clientWidth || 0);
+      lastChartH = Math.round(wrap?.clientHeight || 0);
       renderAll();
     };
     const cssLink = root.querySelector('link[rel="stylesheet"]');
@@ -1185,9 +1202,12 @@ return view.extend({
       if (cleaned) return;
       if (host.isConnected) everConnected = true;
       const wrap = $('#chartWrap');
-      lastChartW = Math.round(wrap?.clientWidth || 0);
-      lastChartH = Math.round(wrap?.clientHeight || 0);
-      if (host.dataset.cssReady === '1') renderAll();
+      const w0 = Math.round(wrap?.clientWidth || 0);
+      const h0 = Math.round(wrap?.clientHeight || 0);
+      const changed = w0 !== lastChartW || h0 !== lastChartH;
+      lastChartW = w0;
+      lastChartH = h0;
+      if (host.dataset.cssReady === '1' && changed && w0 > 0) renderAll();
       if (window.ResizeObserver && wrap) {
         ro = new ResizeObserver(() => {
           if (cleaned) return;
