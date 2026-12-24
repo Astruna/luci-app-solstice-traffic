@@ -111,10 +111,26 @@ const html = `<!doctype html><html lang="zh-CN"><head>
 
     await page.goto("http://solstice.test/admin/status/solstice_traffic");
     await page.locator("#sol-traffic-host").waitFor();
+    // Simulate Solstice shell transient reparenting right after mount
+    await page.evaluate(() => {
+      const h = document.querySelector("#sol-traffic-host");
+      const p = h && h.parentElement;
+      if (h && p) {
+        p.removeChild(h);
+        p.appendChild(h);
+      }
+    });
     await page.waitForTimeout(500);
-    const silCount = await page.evaluate(() =>
-      document.querySelector("#sol-traffic-host").shadowRoot.querySelectorAll(".dev-row .sil-ico").length,
-    );
+    const { silCount, vis, cssReady } = await page.evaluate(() => {
+      const h = document.querySelector("#sol-traffic-host");
+      return {
+        silCount: h.shadowRoot.querySelectorAll(".dev-row .sil-ico").length,
+        vis: getComputedStyle(h).visibility,
+        cssReady: h.dataset.cssReady,
+      };
+    });
+    assert.equal(vis, "visible", "Traffic host must remain visible after transient reparenting");
+    assert.equal(cssReady, "1", "Traffic host must complete cssReady after transient reparenting");
     assert.equal(silCount, 6, "All 6 device rows must render Solstice hardware silhouette icons");
     await page.screenshot({ path: path.join(distDir, "prod-traffic-day.png"), fullPage: true });
     await page.emulateMedia({ colorScheme: "dark" });

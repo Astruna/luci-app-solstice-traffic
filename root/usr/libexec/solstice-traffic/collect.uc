@@ -68,9 +68,10 @@ function writeAtomic(path, obj) {
   if (!f) return false;
   activeTmp = tmp;
   let written = f.write(payload);
-  let flushed = (written == length(payload)) ? f.flush() : null;
+  f.flush();
+  let ferr = f.error();
   let closed = f.close();
-  if (written != length(payload) || flushed == null || closed == null) {
+  if (written != length(payload) || ferr != null || !closed) {
     unlink(tmp);
     activeTmp = null;
     return false;

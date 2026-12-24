@@ -1132,10 +1132,43 @@ return view.extend({
     });
 
     let cssReadyTimer = 0;
+    let lastChartW = 0;
+    let lastChartH = 0;
+    let resizeRaf = 0;
+    let ro = null;
+    let cleaned = false;
+    let everConnected = false;
+    let inFlight = false;
+    let detachCheckTimer = 0;
+
+    function cleanup() {
+      if (cleaned) return;
+      cleaned = true;
+      mo.disconnect();
+      ro?.disconnect();
+      document.removeEventListener('solstice-appearance', syncDark);
+      window.removeEventListener('pagehide', cleanup);
+      if (cssReadyTimer) clearTimeout(cssReadyTimer);
+      if (detachCheckTimer) clearTimeout(detachCheckTimer);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      if (closeTimer) clearTimeout(closeTimer);
+      try { poll.remove(pollFn); } catch {}
+    }
+    window.addEventListener('pagehide', cleanup, { once: true });
+
+    const scheduleDetachCheck = () => {
+      if (!everConnected || cleaned || detachCheckTimer) return;
+      detachCheckTimer = setTimeout(() => {
+        detachCheckTimer = 0;
+        if (!cleaned && everConnected && !host.isConnected) cleanup();
+      }, 250);
+    };
+
     const markCssReady = () => {
       if (cleaned || host.dataset.cssReady === '1') return;
       clearTimeout(cssReadyTimer);
       cssReadyTimer = 0;
+      if (host.isConnected) everConnected = true;
       host.dataset.cssReady = '1';
       host.style.visibility = '';
       document.dispatchEvent(new CustomEvent('solstice-shadow-ready'));
@@ -1148,35 +1181,20 @@ return view.extend({
     }
     cssReadyTimer = setTimeout(markCssReady, 350);
 
-    let lastChartW = 0;
-    let lastChartH = 0;
-    let resizeRaf = 0;
-    let ro = null;
-    let cleaned = false;
-    let inFlight = false;
-    function cleanup() {
-      if (cleaned) return;
-      cleaned = true;
-      mo.disconnect();
-      ro?.disconnect();
-      document.removeEventListener('solstice-appearance', syncDark);
-      window.removeEventListener('pagehide', cleanup);
-      if (cssReadyTimer) clearTimeout(cssReadyTimer);
-      if (resizeRaf) cancelAnimationFrame(resizeRaf);
-      if (closeTimer) clearTimeout(closeTimer);
-      try { poll.remove(pollFn); } catch {}
-    }
-    window.addEventListener('pagehide', cleanup, { once: true });
-
     requestAnimationFrame(() => {
+      if (cleaned) return;
+      if (host.isConnected) everConnected = true;
       const wrap = $('#chartWrap');
       lastChartW = Math.round(wrap?.clientWidth || 0);
       lastChartH = Math.round(wrap?.clientHeight || 0);
       if (host.dataset.cssReady === '1') renderAll();
       if (window.ResizeObserver && wrap) {
         ro = new ResizeObserver(() => {
-          if (!host.isConnected) {
-            cleanup();
+          if (cleaned) return;
+          if (host.isConnected) {
+            everConnected = true;
+          } else {
+            scheduleDetachCheck();
             return;
           }
           const w = Math.round(wrap.clientWidth || 0);
@@ -1187,7 +1205,7 @@ return view.extend({
           if (resizeRaf) cancelAnimationFrame(resizeRaf);
           resizeRaf = requestAnimationFrame(() => {
             resizeRaf = 0;
-            renderAll();
+            if (!cleaned) renderAll();
           });
         });
         ro.observe(wrap);
@@ -1195,8 +1213,13 @@ return view.extend({
     });
 
     const pollFn = async () => {
-      if (!host.isConnected) {
-        cleanup();
+      if (cleaned) return;
+      if (host.isConnected) {
+        everConnected = true;
+      } else if (everConnected) {
+        scheduleDetachCheck();
+        return;
+      } else {
         return;
       }
       if (document.hidden || inFlight) return;
