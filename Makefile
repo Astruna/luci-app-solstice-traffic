@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 LUCI_TITLE:=Solstice Traffic - kernel-accurate direct/proxy/device traffic monitor
 LUCI_DEPENDS:=+luci-base +nftables-json +ucode +ucode-mod-fs +ucode-mod-uci +rpcd-mod-ucode
 LUCI_PKGARCH:=all
-PKG_VERSION:=0.1.0
+PKG_VERSION:=1.0
 PKG_RELEASE:=1
 PKG_LICENSE:=Apache-2.0
 

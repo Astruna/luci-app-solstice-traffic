@@ -97,8 +97,8 @@ function sha256(buf) {
   execFileSync("python3", [path.join(ROOT, "tools/package.py"), "--ipk", "--release-meta", "--notes", "Initial release"], {
     cwd: ROOT,
   });
-  const tarPath = path.join(ROOT, "dist/luci-app-solstice-traffic-0.1.0.tar.gz");
-  const ipkPath = path.join(ROOT, "dist/luci-app-solstice-traffic_0.1.0-1_all.ipk");
+  const tarPath = path.join(ROOT, "dist/luci-app-solstice-traffic-1.0.tar.gz");
+  const ipkPath = path.join(ROOT, "dist/luci-app-solstice-traffic_1.0-1_all.ipk");
   const latestMetaPath = path.join(ROOT, "dist/latest.json");
   const sumsPath = path.join(ROOT, "dist/SHA256SUMS");
   assert(fs.existsSync(tarPath), "Tarball must be created");
@@ -130,16 +130,16 @@ function sha256(buf) {
       }
       const assets = {};
       if (serveIpk) {
-        assets.ipk = { name: "luci-app-solstice-traffic_0.2.0-1_all.ipk", sha256: fakeIpkHash };
+        assets.ipk = { name: "luci-app-solstice-traffic_1.0-1_all.ipk", sha256: fakeIpkHash };
       }
       assets.tar = {
-        name: badAssetName ? "../evil-traffic.tar.gz" : "luci-app-solstice-traffic-0.2.0.tar.gz",
+        name: badAssetName ? "../evil-traffic.tar.gz" : "luci-app-solstice-traffic-1.0.tar.gz",
         ...(omitHash ? {} : { sha256: corruptHash ? "0".repeat(64) : tarHash }),
       };
       res.writeHead(200, { "Content-Type": "application/json" });
       return res.end(JSON.stringify({
-        version: "0.2.0",
-        tag: "v0.2.0",
+        version: "1.0",
+        tag: "v1.0",
         notes: "- Added GitHub one-click updater\n- Added one-line installer",
         published_at: "2026-12-24T12:00:00Z",
         assets,
@@ -150,34 +150,34 @@ function sha256(buf) {
       const base = `http://127.0.0.1:${server.address().port}`;
       res.writeHead(200, { "Content-Type": "application/json" });
       return res.end(JSON.stringify({
-        tag_name: "v0.2.0",
+        tag_name: "v1.0",
         body: "API fallback release notes",
         published_at: "2026-12-24T12:00:00Z",
-        html_url: `${base}/Astruna/luci-app-solstice-traffic/releases/tag/v0.2.0`,
+        html_url: `${base}/Astruna/luci-app-solstice-traffic/releases/tag/v1.0`,
         assets: [
           {
-            name: "luci-app-solstice-traffic-0.2.0.tar.gz",
-            browser_download_url: `${base}/Astruna/luci-app-solstice-traffic/releases/download/v0.2.0/luci-app-solstice-traffic-0.2.0.tar.gz`,
+            name: "luci-app-solstice-traffic-1.0.tar.gz",
+            browser_download_url: `${base}/Astruna/luci-app-solstice-traffic/releases/download/v1.0/luci-app-solstice-traffic-1.0.tar.gz`,
           },
           {
             name: "SHA256SUMS",
-            browser_download_url: `${base}/Astruna/luci-app-solstice-traffic/releases/download/v0.2.0/SHA256SUMS`,
+            browser_download_url: `${base}/Astruna/luci-app-solstice-traffic/releases/download/v1.0/SHA256SUMS`,
           },
         ],
       }));
     }
 
-    if (req.url === "/Astruna/luci-app-solstice-traffic/releases/download/v0.2.0/SHA256SUMS") {
+    if (req.url === "/Astruna/luci-app-solstice-traffic/releases/download/v1.0/SHA256SUMS") {
       res.writeHead(200, { "Content-Type": "text/plain" });
-      return res.end(`${corruptHash ? "f".repeat(64) : tarHash}  luci-app-solstice-traffic-0.2.0.tar.gz\n`);
+      return res.end(`${corruptHash ? "f".repeat(64) : tarHash}  luci-app-solstice-traffic-1.0.tar.gz\n`);
     }
 
-    if (req.url === "/Astruna/luci-app-solstice-traffic/releases/download/v0.2.0/luci-app-solstice-traffic-0.2.0.tar.gz") {
+    if (req.url === "/Astruna/luci-app-solstice-traffic/releases/download/v1.0/luci-app-solstice-traffic-1.0.tar.gz") {
       res.writeHead(200, { "Content-Type": "application/gzip" });
       return res.end(tarBytes);
     }
 
-    if (req.url === "/Astruna/luci-app-solstice-traffic/releases/download/v0.2.0/luci-app-solstice-traffic_0.2.0-1_all.ipk") {
+    if (req.url === "/Astruna/luci-app-solstice-traffic/releases/download/v1.0/luci-app-solstice-traffic_1.0-1_all.ipk") {
       res.writeHead(200, { "Content-Type": "application/octet-stream" });
       return res.end(fakeIpkBytes);
     }
@@ -197,7 +197,7 @@ function sha256(buf) {
   try {
     fs.mkdirSync(path.join(fakeRoot, "usr/share/solstice-traffic"), { recursive: true });
     fs.mkdirSync(path.join(fakeRoot, "etc/solstice-traffic"), { recursive: true });
-    fs.writeFileSync(path.join(fakeRoot, "usr/share/solstice-traffic/version"), "0.1.0\n");
+    fs.writeFileSync(path.join(fakeRoot, "usr/share/solstice-traffic/version"), "1.0-rc1\n");
     const histData = '{"hours":[{"k":"2026-12-24 12:00","kd":12345}]}\n';
     fs.writeFileSync(path.join(fakeRoot, "etc/solstice-traffic/data.json"), histData);
 
@@ -225,7 +225,7 @@ function sha256(buf) {
     const ver = await runUpd("version");
     assert.equal(ver.status, 0);
     assert.equal(ver.json.ok, true);
-    assert.equal(ver.json.current, "0.1.0");
+    assert.equal(ver.json.current, "1.0-rc1");
     assert.equal(ver.json.pkg_mgr, "tar");
 
     // 5. check via latest.json
@@ -233,14 +233,14 @@ function sha256(buf) {
     assert.equal(chk.status, 0);
     assert.equal(chk.json.ok, true);
     assert.equal(chk.json.has_update, true);
-    assert.equal(chk.json.latest, "0.2.0");
+    assert.equal(chk.json.latest, "1.0");
 
     // 6. check via GitHub Releases API fallback
     mode = "api-fallback";
     const chkApi = await runUpd("check");
     assert.equal(chkApi.status, 0);
     assert.equal(chkApi.json.ok, true);
-    assert.equal(chkApi.json.latest, "0.2.0");
+    assert.equal(chkApi.json.latest, "1.0");
     mode = "latest";
 
     // 7. fail-closed on missing SHA256
@@ -270,9 +270,9 @@ function sha256(buf) {
     const upg = await runUpd("upgrade");
     assert.equal(upg.status, 0);
     assert.equal(upg.json.ok, true);
-    assert.equal(upg.json.from, "0.1.0");
-    assert.equal(upg.json.to, "0.2.0");
-    assert.equal(fs.readFileSync(path.join(fakeRoot, "usr/share/solstice-traffic/version"), "utf8").trim(), "0.2.0");
+    assert.equal(upg.json.from, "1.0-rc1");
+    assert.equal(upg.json.to, "1.0");
+    assert.equal(fs.readFileSync(path.join(fakeRoot, "usr/share/solstice-traffic/version"), "utf8").trim(), "1.0");
     assert.equal(fs.readFileSync(path.join(fakeRoot, "etc/solstice-traffic/data.json"), "utf8"), histData);
 
     // 11. opkg .ipk dispatch path
@@ -294,7 +294,7 @@ function sha256(buf) {
     assert.equal(upgIpk.status, 0);
     assert.equal(upgIpk.json.ok, true);
     assert.equal(upgIpk.json.pkg_mgr, "ipk");
-    assert.match(fs.readFileSync(opkgLog, "utf8"), /install --force-reinstall .*luci-app-solstice-traffic_0\.2\.0-1_all\.ipk/);
+    assert.match(fs.readFileSync(opkgLog, "utf8"), /install --force-reinstall .*luci-app-solstice-traffic_1\.0-1_all\.ipk/);
     serveIpk = false;
 
     // 12. install.sh fresh install + uninstall (preserves history) + purge
@@ -306,7 +306,7 @@ function sha256(buf) {
     const instRes = await runSh(INSTALL_SH, [], instEnv);
     assert.equal(instRes.status, 0, instRes.stderr);
     assert(fs.existsSync(path.join(instRoot, "usr/libexec/solstice-traffic/update.sh")));
-    assert.equal(fs.readFileSync(path.join(instRoot, "usr/share/solstice-traffic/version"), "utf8").trim(), "0.2.0");
+    assert.equal(fs.readFileSync(path.join(instRoot, "usr/share/solstice-traffic/version"), "utf8").trim(), "1.0");
 
     const uninstRes = await runSh(INSTALL_SH, ["--uninstall"], instEnv);
     assert.equal(uninstRes.status, 0, uninstRes.stderr);

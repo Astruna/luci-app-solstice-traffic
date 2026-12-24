@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [develop, beta, master]
   pull_request:
-    branches: [main]
+    branches: [develop, beta, master]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -26,7 +26,7 @@ jobs:
           for f in install.sh root/etc/init.d/solstice-traffic root/usr/libexec/solstice-traffic/*.sh; do
             [ -f "$f" ] && sh -n "$f"
           done
-          python3 -m py_compile tools/package.py
+          python3 -m py_compile tools/package.py tools/extract_changelog.py
 
       - name: Run Updater & Installer verification suite
         run: node tests/updater.cjs

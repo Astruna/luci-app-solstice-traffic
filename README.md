@@ -96,10 +96,10 @@ All traffic buckets sum cleanly to your router's real WAN throughput with **zero
 Run on your OpenWrt 23.05+ router via SSH (auto-detects `opkg` / `apk`, verifies SHA256, enables & starts the collector daemon):
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/Astruna/luci-app-solstice-traffic/main/install.sh)"
+sh -c "$(wget -qO- https://raw.githubusercontent.com/Astruna/luci-app-solstice-traffic/master/install.sh)"
 ```
 
-Optional flags: `--version v0.1.0`, `--uninstall` (preserves `/etc/solstice-traffic/data.json`), or `--purge` (also removes history).
+Optional flags: `--version v1.0` (or `v1.0-rc1`), `--uninstall` (preserves `/etc/solstice-traffic/data.json`), or `--purge` (also removes history).
 After installation, click the **version pill (`v0.1.0`)** in the top bar of **Status → Traffic Statistics** (or **System → Solstice Settings → Version & Updates** when using `luci-theme-solstice`) to check and install updates in one click.
 
 ### Option 1: Install `.ipk` from GitHub Releases (OpenWrt 23.05 / 24.10)
@@ -108,7 +108,7 @@ Download `luci-app-solstice-traffic_<version>-1_all.ipk` from [Releases](../../r
 
 ```sh
 opkg update
-opkg install ./luci-app-solstice-traffic_0.1.0-1_all.ipk
+opkg install ./luci-app-solstice-traffic_1.0-1_all.ipk
 ```
 
 ### Option 2: Install `.tar.gz` Overlay (OpenWrt 25.12 `apk` / Any 23.05+)
@@ -116,7 +116,7 @@ opkg install ./luci-app-solstice-traffic_0.1.0-1_all.ipk
 Download `luci-app-solstice-traffic-<version>.tar.gz` from [Releases](../../releases), verify `SHA256SUMS`, and extract:
 
 ```sh
-tar -xzf luci-app-solstice-traffic-0.1.0.tar.gz -C /
+tar -xzf luci-app-solstice-traffic-1.0.tar.gz -C /
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
 /etc/init.d/rpcd restart
 /etc/init.d/solstice-traffic enable

@@ -215,11 +215,11 @@ if (!data || type(data) != 'object') {
 }
 
 function isSafeVer(v) {
-	return type(v) == 'string' && !!match(v, /^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?$/);
+	return type(v) == 'string' && !!match(v, /^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[A-Za-z0-9._-]+)?$/);
 }
 
 function isSafeTag(t) {
-	return type(t) == 'string' && !!match(t, /^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?$/);
+	return type(t) == 'string' && !!match(t, /^v?[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[A-Za-z0-9._-]+)?$/);
 }
 
 function isSafeName(n) {
@@ -247,15 +247,26 @@ function parseSemver(v) {
 	};
 }
 
+function cmpPre(a, b) {
+	if (a == b) return 0;
+	if (!a) return 1;
+	if (!b) return -1;
+	let ma = match(a, /^([A-Za-z._-]+)([0-9]+)$/);
+	let mb = match(b, /^([A-Za-z._-]+)([0-9]+)$/);
+	if (ma && mb && lc(ma[1]) == lc(mb[1])) {
+		let na = int(ma[2]), nb = int(mb[2]);
+		if (na != nb) return na > nb ? 1 : -1;
+		return 0;
+	}
+	return a > b ? 1 : -1;
+}
+
 function cmpSemver(a, b) {
 	let pa = parseSemver(a), pb = parseSemver(b);
 	if (pa.maj != pb.maj) return pa.maj > pb.maj ? 1 : -1;
 	if (pa.min != pb.min) return pa.min > pb.min ? 1 : -1;
 	if (pa.pat != pb.pat) return pa.pat > pb.pat ? 1 : -1;
-	if (pa.pre == pb.pre) return 0;
-	if (!pa.pre) return 1;
-	if (!pb.pre) return -1;
-	return pa.pre > pb.pre ? 1 : -1;
+	return cmpPre(pa.pre, pb.pre);
 }
 
 let prefOrder = mgr == 'apk' ? ['apk', 'tar']

@@ -2,12 +2,13 @@ name: Release
 
 on:
   push:
+    branches: [master, beta]
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0-rc1 or v1.0.0)"
+        description: "Release tag (e.g. v1.0-rc1 or v1.0)"
         required: true
         type: string
 
@@ -19,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -27,35 +30,90 @@ jobs:
       - name: Resolve release version & tag
         id: meta
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          VER="${TAG#v}"
+          SKIP="false"
+          TAG=""
           IS_PRE="false"
-          case "$TAG" in
-            *-*) IS_PRE="true" ;;
-          esac
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "version=${VER}" >> "$GITHUB_OUTPUT"
-          echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            EXISTING="$(git tag --points-at HEAD 'v*' | head -n 1 || true)"
+            if [ -n "$EXISTING" ]; then
+              SKIP="true"
+            else
+              BASE_VER="$(sed -n 's/^PKG_VERSION:=\([^[:space:]]*\).*/\1/p' Makefile | head -n 1)"
+              BASE_VER="${BASE_VER:-1.0}"
+              if [ "${{ github.ref_name }}" = "beta" ]; then
+                MAX_RC="$(git tag -l "v${BASE_VER}-rc*" | sed -n "s/^v${BASE_VER}-rc\([0-9][0-9]*\)$/\1/p" | sort -n | tail -n 1 || true)"
+                NEXT_RC="$(( ${MAX_RC:-0} + 1 ))"
+                TAG="v${BASE_VER}-rc${NEXT_RC}"
+                IS_PRE="true"
+              else
+                TAG="v${BASE_VER}"
+                IS_PRE="false"
+              fi
+            fi
+          fi
+
+          if [ "$SKIP" != "true" ]; then
+            VER="${TAG#v}"
+            case "$TAG" in
+              *-rc*) IS_PRE="true" ;;
+            esac
+            echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+            echo "version=${VER}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "skip=${SKIP}" >> "$GITHUB_OUTPUT"
 
       - name: Run syntax, updater & Playwright UI gate
+        if: steps.meta.outputs.skip != 'true'
         run: |
           node --check htdocs/luci-static/resources/view/status/solstice_traffic.js
           for f in install.sh root/etc/init.d/solstice-traffic root/usr/libexec/solstice-traffic/*.sh; do
             [ -f "$f" ] && sh -n "$f"
           done
+          python3 -m py_compile tools/package.py tools/extract_changelog.py
           node tests/updater.cjs
           npm install --no-save playwright-core
           npx playwright-core install chromium
           node tests/traffic.cjs
 
-      - name: Build .tar.gz, .ipk, SHA256SUMS and latest.json
+      - name: Extract changelog & build packages
+        if: steps.meta.outputs.skip != 'true'
+        id: pkg
         run: |
           rm -rf dist
-          python3 tools/package.py --version "${{ steps.meta.outputs.version }}" --ipk --release-meta
+          python3 tools/extract_changelog.py --version "${{ steps.meta.outputs.version }}" --out release_notes.md
+          NOTES="$(cat release_notes.md || true)"
+          if [ -s release_notes.md ]; then
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
+          python3 tools/package.py --version "${{ steps.meta.outputs.version }}" --ipk --release-meta --notes "$NOTES"
           ls -la dist/
           cat dist/SHA256SUMS
+          cat dist/latest.json
 
-      - name: Publish GitHub Release
+      - name: Publish GitHub Release (with CHANGELOG notes)
+        if: steps.meta.outputs.skip != 'true' && steps.pkg.outputs.has_notes == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Solstice Traffic ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          body_path: release_notes.md
+          files: |
+            dist/luci-app-solstice-traffic-*.tar.gz
+            dist/luci-app-solstice-traffic_*.ipk
+            dist/SHA256SUMS
+            dist/latest.json
+
+      - name: Publish GitHub Release (auto-generated notes fallback)
+        if: steps.meta.outputs.skip != 'true' && steps.pkg.outputs.has_notes != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}

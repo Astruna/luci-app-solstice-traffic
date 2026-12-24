@@ -96,10 +96,10 @@
 在 OpenWrt 23.05+ 路由器 SSH 中执行（自动识别 `opkg` / `apk`、校验 SHA256、自动启用并启动统计服务）：
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/Astruna/luci-app-solstice-traffic/main/install.sh)"
+sh -c "$(wget -qO- https://raw.githubusercontent.com/Astruna/luci-app-solstice-traffic/master/install.sh)"
 ```
 
-可选参数：`--version v0.1.0`、`--uninstall`（卸载并保留历史数据 `/etc/solstice-traffic/data.json`）或 `--purge`（彻底卸载含历史数据）。
+可选参数：`--version v1.0`（或 `v1.0-rc1`）、`--uninstall`（卸载并保留历史数据 `/etc/solstice-traffic/data.json`）或 `--purge`（彻底卸载含历史数据）。
 安装完成后，可在 **状态 → 流量统计** 顶栏点击**版本胶囊（如 `v0.1.0`）**直接检查并一键更新；若同时安装了 Solstice 主题，也可在 **系统 → Solstice 设置 → 版本与更新** 中统一管理更新。
 
 ### 方式一：安装 GitHub Releases 的 `.ipk`（OpenWrt 23.05 / 24.10）
@@ -108,7 +108,7 @@ sh -c "$(wget -qO- https://raw.githubusercontent.com/Astruna/luci-app-solstice-t
 
 ```sh
 opkg update
-opkg install ./luci-app-solstice-traffic_0.1.0-1_all.ipk
+opkg install ./luci-app-solstice-traffic_1.0-1_all.ipk
 ```
 
 ### 方式二：覆盖包安装 `.tar.gz`（OpenWrt 25.12 `apk` / 通用 23.05+）
@@ -116,7 +116,7 @@ opkg install ./luci-app-solstice-traffic_0.1.0-1_all.ipk
 从 [Releases](../../releases) 下载 `luci-app-solstice-traffic-<版本>.tar.gz` 并核对 `SHA256SUMS` 后解压：
 
 ```sh
-tar -xzf luci-app-solstice-traffic-0.1.0.tar.gz -C /
+tar -xzf luci-app-solstice-traffic-1.0.tar.gz -C /
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
 /etc/init.d/rpcd restart
 /etc/init.d/solstice-traffic enable

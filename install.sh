@@ -3,8 +3,8 @@
 # Source: https://github.com/Astruna/luci-app-solstice-traffic
 #
 # Usage:
-#   sh -c "$(wget -qO- https://raw.githubusercontent.com/Astruna/luci-app-solstice-traffic/main/install.sh)"
-#   sh install.sh [--version v0.1.0] [--uninstall] [--purge]
+#   sh -c "$(wget -qO- https://raw.githubusercontent.com/Astruna/luci-app-solstice-traffic/master/install.sh)"
+#   sh install.sh [--version v1.0] [--uninstall] [--purge]
 set -eu
 
 REPO="Astruna/luci-app-solstice-traffic"
@@ -38,7 +38,7 @@ while [ "$#" -gt 0 ]; do
 Solstice Traffic Installer (OpenWrt 23.05+)
 
 Options:
-  --version <ver>  Install a specific release tag (e.g. v0.1.0) or "latest" (default)
+  --version <ver>  Install a specific release tag (e.g. v1.0 or v1.0-rc1) or "latest" (default)
   --uninstall      Remove Solstice Traffic (keeps /etc/solstice-traffic/data.json history)
   --purge          Uninstall and also remove historical traffic data (/etc/solstice-traffic)
   -h, --help       Show this help
@@ -213,11 +213,11 @@ if (!data || type(data) != 'object') {
 }
 
 function isSafeVer(v) {
-	return type(v) == 'string' && !!match(v, /^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?$/);
+	return type(v) == 'string' && !!match(v, /^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[A-Za-z0-9._-]+)?$/);
 }
 
 function isSafeTag(t) {
-	return type(t) == 'string' && !!match(t, /^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9._-]+)?$/);
+	return type(t) == 'string' && !!match(t, /^v?[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[A-Za-z0-9._-]+)?$/);
 }
 
 function isSafeName(n) {
