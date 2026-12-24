@@ -100,7 +100,7 @@ sh -c "$(wget -qO- https://raw.githubusercontent.com/Astruna/luci-app-solstice-t
 ```
 
 Optional flags: `--version v1.0` (or `v1.0-rc1`), `--uninstall` (preserves `/etc/solstice-traffic/data.json`), or `--purge` (also removes history).
-After installation, click the **version pill (`v0.1.0`)** in the top bar of **Status → Traffic Statistics** (or **System → Solstice Settings → Version & Updates** when using `luci-theme-solstice`) to check and install updates in one click.
+After installation, click the **version pill (`v1.0`)** in the top bar of **Status → Traffic Statistics** (or **System → Solstice Settings → Version & Updates** when using `luci-theme-solstice`) to check and install updates in one click.
 
 ### Option 1: Install `.ipk` from GitHub Releases (OpenWrt 23.05 / 24.10)
 

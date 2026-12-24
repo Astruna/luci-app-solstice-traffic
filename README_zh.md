@@ -100,7 +100,7 @@ sh -c "$(wget -qO- https://raw.githubusercontent.com/Astruna/luci-app-solstice-t
 ```
 
 可选参数：`--version v1.0`（或 `v1.0-rc1`）、`--uninstall`（卸载并保留历史数据 `/etc/solstice-traffic/data.json`）或 `--purge`（彻底卸载含历史数据）。
-安装完成后，可在 **状态 → 流量统计** 顶栏点击**版本胶囊（如 `v0.1.0`）**直接检查并一键更新；若同时安装了 Solstice 主题，也可在 **系统 → Solstice 设置 → 版本与更新** 中统一管理更新。
+安装完成后，可在 **状态 → 流量统计** 顶栏点击**版本胶囊（如 `v1.0`）**直接检查并一键更新；若同时安装了 Solstice 主题，也可在 **系统 → Solstice 设置 → 版本与更新** 中统一管理更新。
 
 ### 方式一：安装 GitHub Releases 的 `.ipk`（OpenWrt 23.05 / 24.10）
 
